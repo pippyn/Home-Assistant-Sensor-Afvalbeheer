@@ -93,6 +93,16 @@ def _icon_set_selector():
     )
 
 
+def _optional_text(key, current):
+    """
+    Return the schema key for a text field that the user may leave empty.
+
+    The frontend leaves empty fields out of the submitted data. With a default,
+    the old value would then be filled in again, so it is only suggested.
+    """
+    return vol.Optional(key, description={"suggested_value": current})
+
+
 def _build_resources_schema(available_resources, defaults, is_ximmio_collector, include_name_fields):
     """
     Build the data schema for the "resources" step, shared between the setup
@@ -161,8 +171,8 @@ def _build_resources_schema(available_resources, defaults, is_ximmio_collector, 
     # Add Ximmio-specific fields conditionally
     if is_ximmio_collector:
         schema_dict.update({
-            vol.Optional(CONF_ADDRESS_ID, default=defaults[CONF_ADDRESS_ID]): selector.TextSelector(),
-            vol.Optional(CONF_CUSTOMER_ID, default=defaults[CONF_CUSTOMER_ID]): selector.TextSelector(),
+            _optional_text(CONF_ADDRESS_ID, defaults[CONF_ADDRESS_ID]): selector.TextSelector(),
+            _optional_text(CONF_CUSTOMER_ID, defaults[CONF_CUSTOMER_ID]): selector.TextSelector(),
         })
 
     return schema_dict
@@ -563,6 +573,9 @@ class AfvalbeheerConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         if user_input is not None:
             if not errors:
                 data = {**self._address_input, **user_input}
+                if is_ximmio_collector:
+                    data.setdefault(CONF_ADDRESS_ID, "")
+                    data.setdefault(CONF_CUSTOMER_ID, "")
                 _apply_icon_set(data)
                 # Add custom mapping to data
                 data[CONF_CUSTOM_MAPPING] = custom_mapping
@@ -658,7 +671,7 @@ class AfvalbeheerOptionsFlowHandler(config_entries.OptionsFlow):
         schema_dict = {
             vol.Required(CONF_POSTCODE, default=current.get(CONF_POSTCODE)): str,
             vol.Required(CONF_STREET_NUMBER, default=current.get(CONF_STREET_NUMBER)): str,
-            vol.Optional(CONF_SUFFIX, default=current.get(CONF_SUFFIX, DEFAULT_CONFIG[CONF_SUFFIX])): str,
+            _optional_text(CONF_SUFFIX, current.get(CONF_SUFFIX, DEFAULT_CONFIG[CONF_SUFFIX])): str,
         }
         if show_city:
             schema_dict[vol.Required(CONF_CITY_NAME, default=current.get(CONF_CITY_NAME, ""))] = str
@@ -666,7 +679,7 @@ class AfvalbeheerOptionsFlowHandler(config_entries.OptionsFlow):
             schema_dict[vol.Required(CONF_STREET_NAME, default=current.get(CONF_STREET_NAME, ""))] = str
 
         if user_input is not None:
-            self._address_input = {CONF_WASTE_COLLECTOR: self._collector, **user_input}
+            self._address_input = {CONF_WASTE_COLLECTOR: self._collector, CONF_SUFFIX: "", **user_input}
             if self._collector == "Omrin":
                 return await self.async_step_omrin_credentials()
             return await self.async_step_mapping()
@@ -679,14 +692,14 @@ class AfvalbeheerOptionsFlowHandler(config_entries.OptionsFlow):
         current = {**self.config_entry.data, **self.config_entry.options}
 
         if user_input is not None:
-            self._omrin_credentials = user_input
+            self._omrin_credentials = {CONF_EMAIL: "", CONF_PASSWORD: "", **user_input}
             return await self.async_step_mapping()
 
         schema_dict = {
-            vol.Optional(CONF_EMAIL, default=current.get(CONF_EMAIL, "")): selector.TextSelector(
+            _optional_text(CONF_EMAIL, current.get(CONF_EMAIL, "")): selector.TextSelector(
                 selector.TextSelectorConfig(type=selector.TextSelectorType.EMAIL)
             ),
-            vol.Optional(CONF_PASSWORD, default=current.get(CONF_PASSWORD, "")): selector.TextSelector(
+            _optional_text(CONF_PASSWORD, current.get(CONF_PASSWORD, "")): selector.TextSelector(
                 selector.TextSelectorConfig(type=selector.TextSelectorType.PASSWORD)
             ),
         }
@@ -815,6 +828,9 @@ class AfvalbeheerOptionsFlowHandler(config_entries.OptionsFlow):
         if user_input is not None:
             if not errors:
                 data = {**self._address_input, **user_input}
+                if is_ximmio_collector:
+                    data.setdefault(CONF_ADDRESS_ID, "")
+                    data.setdefault(CONF_CUSTOMER_ID, "")
                 _apply_icon_set(data)
                 # Add custom mapping to data
                 data[CONF_CUSTOM_MAPPING] = custom_mapping
