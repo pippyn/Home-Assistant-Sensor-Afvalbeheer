@@ -1,12 +1,11 @@
 """Tests for the state sensors show right after a start or reload."""
-from datetime import timedelta
+from datetime import datetime, timedelta
 from unittest.mock import Mock, patch
 
 import pytest
 import requests
 from homeassistant.core import State
 from homeassistant.setup import async_setup_component
-from homeassistant.util import dt as dt_util
 from pytest_homeassistant_custom_component.common import (
     MockConfigEntry,
     async_mock_service,
@@ -25,7 +24,8 @@ def api():
     """Pickup tomorrow for postcode 1111AA and in five days for any other."""
     def get(url, *args, **kwargs):
         days = 1 if "1111AA" in str((url, args, kwargs)) else 5
-        date = (dt_util.now() + timedelta(days=days)).strftime("%Y-%m-%d")
+        # The sensors compare with the local time of the machine, not of Home Assistant.
+        date = (datetime.now() + timedelta(days=days)).strftime("%Y-%m-%d")
         return Mock(json=Mock(return_value={"items": [{"date": date, "type": "gft"}]}))
 
     with (
