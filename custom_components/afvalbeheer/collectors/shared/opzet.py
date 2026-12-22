@@ -3,6 +3,7 @@ Opzet collector for waste data from Opzet-based APIs.
 Used by 5+ municipalities with common API structure.
 """
 import logging
+import re
 from datetime import datetime
 import requests
 import socket
@@ -93,13 +94,35 @@ class OpzetCollector(WasteCollector):
             _LOGGER.error('Address not found!')
             return
 
-        if len(response) > 1 and self.suffix:
-            for item in response:
-                if item['huisletter'] == self.suffix or item['huisnummerToevoeging'] == self.suffix:
-                    self.bag_id = item['bagId']
-                    break
-        else:
-            self.bag_id = response[0]['bagId']
+        address = self.__find_address(response) if len(response) > 1 and self.suffix else response[0]
+        if address is None:
+            _LOGGER.error('Address not found! The house number exists, but not with this suffix')
+            return
+        self.bag_id = address['bagId']
+
+    def __find_address(self, addresses):
+        """Return the address that matches the suffix, or None.
+
+        The API splits a suffix like A12 into the letter A and the addition 12.
+        The whole suffix is compared first, so A prefers 1A over 1A-12.
+        """
+        def normalize(value):
+            return re.sub(r'[\W_]', '', value)
+
+        suffix = self.suffix.strip().upper()
+        parts = [
+            (address, (address['huisletter'] or '').upper(), (address['huisnummerToevoeging'] or '').upper())
+            for address in addresses
+        ]
+        for matches in (
+            lambda letter, addition: letter + addition == suffix,
+            lambda letter, addition: suffix in (letter, addition),
+            lambda letter, addition: normalize(letter + addition) == normalize(suffix),
+        ):
+            for address, letter, addition in parts:
+                if matches(letter, addition):
+                    return address
+        return None
 
     def __get_data(self):
         _LOGGER.debug("Fetching data from Opzet")
@@ -163,6 +186,8 @@ class OpzetCollector(WasteCollector):
         try:
             if not self.bag_id:
                 await self.hass.async_add_executor_job(self.__fetch_address)
+            if not self.bag_id:
+                return False
 
             r = await self.hass.async_add_executor_job(self.__get_data)
             response = r.json()
