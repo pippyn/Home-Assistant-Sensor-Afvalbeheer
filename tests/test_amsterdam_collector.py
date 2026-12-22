@@ -118,3 +118,60 @@ async def test_entry_loads_at_the_end_of_a_53_week_year(hass):
     assert entry.state is ConfigEntryState.LOADED
     collections = hass.data[DOMAIN][entry.entry_id]["waste_data"].collections
     assert next(iter(collections)).date == datetime(2027, 1, 11)
+
+
+# Texts below are copied from the Amsterdam API.
+FOUR_WEEKLY_REMARK = (
+    "Vrijdag, 23-1 / 20-2 / 20-3 / 17-4 / 15-5 / 12-6 / 10-7 / 7-8 / 4-9 / 2-10 / 30-10 / 27-11 / 25-12"
+)
+DATE_LIST = "23-1 / 20-2 / 20-3 / 17-4 / 15-5 / 12-6 / 10-7 / 7-8 / 4-9 / 2-10 / 30-10 / 27-11 "
+
+
+def _dates(collector, days, frequency, today, remark=None):
+    item = {
+        "afvalwijzerOphaaldagen": days,
+        "afvalwijzerAfvalkalenderFrequentie": frequency,
+        "afvalwijzerAfvalkalenderOpmerking": remark,
+    }
+    return [date.date().isoformat() for date in collector._process_collection_dates(item, today)]
+
+
+@pytest.mark.parametrize("frequency, expected", [
+    ("even weken", ["2026-12-24", "2027-01-14", "2027-01-28"]),
+    ("op de even weken.", ["2026-12-24", "2027-01-14", "2027-01-28"]),
+    ("oneven weken", ["2026-12-31", "2027-01-07", "2027-01-21"]),
+    ("oneven week", ["2026-12-31", "2027-01-07", "2027-01-21"]),
+    ("1e van de maand", ["2027-01-07", "2027-02-04", "2027-03-04"]),
+    ("2e van de maand", ["2027-01-14", "2027-02-11", "2027-03-11"]),
+    ("3e van de maand", ["2027-01-21", "2027-02-18", "2027-03-18"]),
+])
+def test_frequency_wordings(collector, frequency, expected):
+    assert _dates(collector, "donderdag", frequency, datetime(2026, 12, 22, 9))[:3] == expected
+
+
+def test_monthly_collection_skips_months_without_a_fifth_weekday(collector):
+    dates = _dates(collector, "donderdag", "5e van de maand", datetime(2026, 12, 22, 9))
+    assert dates[:3] == ["2026-12-31", "2027-04-29", "2027-07-29"]
+
+
+def test_four_weekly_collection_uses_the_dates_in_the_remark(collector):
+    today = datetime(2026, 11, 1, 9)
+    assert _dates(collector, "vrijdag", "om de 4 weken", today, FOUR_WEEKLY_REMARK) == ["2026-11-27", "2026-12-25"]
+
+
+def test_four_weekly_collection_without_dates_is_not_guessed(collector):
+    assert _dates(collector, "vrijdag", "om de 4 weken", datetime(2026, 11, 1, 9)) == []
+
+
+@pytest.mark.parametrize("hour", [0, 9, 23])
+def test_listed_date_stays_visible_on_the_day_itself(collector, hour):
+    assert _dates(collector, "vrijdag", DATE_LIST, datetime(2026, 10, 30, hour)) == ["2026-10-30", "2026-11-27"]
+
+
+def test_listed_date_is_dropped_the_next_day(collector):
+    assert _dates(collector, "vrijdag", DATE_LIST, datetime(2026, 10, 31, 0)) == ["2026-11-27"]
+
+
+def test_listed_dates_do_not_log_errors(collector, caplog):
+    _dates(collector, "vrijdag", DATE_LIST, datetime(2026, 10, 30, 9))
+    assert not [record for record in caplog.records if record.levelname in ("ERROR", "WARNING")]
