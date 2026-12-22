@@ -4,6 +4,7 @@ from datetime import datetime, timedelta
 from homeassistant.components.sensor import SensorEntity, SensorDeviceClass
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import CONF_RESOURCES
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.restore_state import RestoreEntity
 
@@ -48,6 +49,9 @@ from .const import (
 from .translation import async_prepare_translations, resolve_language, text, translate_date_text
 
 _LOGGER = logging.getLogger(__name__)
+
+# Which config entry uses a unique ID, for sensors that are still being added.
+DATA_UNIQUE_ID_OWNERS = f"{DOMAIN}_unique_id_owners"
 
 async def async_setup_platform(hass, config, async_add_entities, discovery_info=None):
     """
@@ -121,6 +125,10 @@ async def async_setup_platform(hass, config, async_add_entities, discovery_info=
         entities.extend([WasteDateSensor(data, config_data, timedelta(days=delta)) for delta in (0, 1)])
         entities.append(WasteUpcomingSensor(data, config_data))
         _LOGGER.debug("Added upcoming waste sensors.")
+
+    if entry_id:
+        for entity in entities:
+            entity._attr_unique_id = _unique_id_for_entry(hass, entity.unique_id, entry_id)
 
     async_add_entities(entities, True)
     _LOGGER.debug("Entities added to Home Assistant.")
@@ -588,6 +596,30 @@ def _format_unique_id(name, name_prefix, waste_collector, sensor_type, entry_id,
     if name and name.strip().lower() != str(waste_collector).strip().lower():
         parts.insert(1, name.strip())
     unique_id = "_".join(parts).replace(" ", "_").replace("-", "_").lower()
+    return unique_id
+
+
+def _unique_id_for_entry(hass, unique_id, entry_id):
+    """
+    Return a unique ID that no other config entry uses.
+
+    Unique IDs do not contain the address, so a second address with the same
+    collector would get the IDs of the first one. Existing IDs are kept, because
+    changing them would lose the entity's history and customizations. Only an ID
+    that belongs to another entry is extended with the entry ID.
+    """
+    registry = er.async_get(hass)
+    extended_id = f"{unique_id}_{entry_id}".lower()
+    if registry.async_get_entity_id("sensor", DOMAIN, extended_id):
+        return extended_id
+
+    owners = hass.data.setdefault(DATA_UNIQUE_ID_OWNERS, {})
+    entity_id = registry.async_get_entity_id("sensor", DOMAIN, unique_id)
+    owner = registry.async_get(entity_id).config_entry_id if entity_id else owners.get(unique_id)
+    if owner and owner != entry_id and hass.config_entries.async_get_entry(owner):
+        return extended_id
+
+    owners[unique_id] = entry_id
     return unique_id
 
 
