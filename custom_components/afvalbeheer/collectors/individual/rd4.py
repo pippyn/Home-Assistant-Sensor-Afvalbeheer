@@ -44,9 +44,10 @@ class RD4Collector(WasteCollector):
         self.postcode = self.postcode_split.group(1) + '+' + self.postcode_split.group(2).upper()
 
     def __get_data(self):
+        """Return the pickups of this year and next year, or None if neither has a calendar."""
         _LOGGER.debug("Fetching data from RD4")
         today = datetime.today()
-        items = []
+        items = None
 
         for year in (today.year, today.year + 1):
             response = requests.get(
@@ -61,7 +62,7 @@ class RD4Collector(WasteCollector):
                 _LOGGER.debug("No RD4 data found for year %s", year)
                 continue
 
-            items.extend(year_data["data"]["items"][0])
+            items = (items or []) + year_data["data"]["items"][0]
 
         return items
 
