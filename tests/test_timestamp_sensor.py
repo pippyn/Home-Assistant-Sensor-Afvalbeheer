@@ -3,6 +3,7 @@ from datetime import datetime, timedelta
 from unittest.mock import Mock, patch
 
 import pytest
+import requests
 from homeassistant.core import State
 from homeassistant.setup import async_setup_component
 from homeassistant.util import dt as dt_util
@@ -37,10 +38,16 @@ async def pickup(hass, restored_state):
     entry.add_to_hass(hass)
     with (
         patch("custom_components.afvalbeheer._async_register_frontend"),
-        patch.object(afval_alert.requests, "get", return_value=response),
+        # Without a calendar, the sensor keeps showing the restored state.
+        patch.object(
+            afval_alert.requests, "get", return_value=response,
+            side_effect=None if restored_state is None else requests.exceptions.ConnectionError,
+        ),
     ):
         await hass.config_entries.async_setup(entry.entry_id)
         await hass.async_block_till_done()
+        # Moving the clock must not also run the daily refresh at the same moment.
+        hass.data[DOMAIN][entry.entry_id]["waste_data"].async_stop()
         yield date
 
 
