@@ -119,7 +119,9 @@ class RecycleApp(WasteCollector):
         data = await self.async_load_auth_data()
         self._auth_loaded = True
 
-        if not data:
+        # The storage key does not contain the street, so the stored IDs may
+        # belong to another one.
+        if not data or data.get('street_name') != self.street_name:
             return
 
         self.postcode_id = data.get('postcode_id') or ''
@@ -133,6 +135,7 @@ class RecycleApp(WasteCollector):
         await self.async_save_auth_data({
             'postcode_id': self.postcode_id,
             'street_id': self.street_id,
+            'street_name': self.street_name,
         })
         self._auth_changed = False
 
