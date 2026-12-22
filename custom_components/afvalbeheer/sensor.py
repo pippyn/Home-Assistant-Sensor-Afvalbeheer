@@ -7,6 +7,7 @@ from homeassistant.const import CONF_RESOURCES
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.restore_state import RestoreEntity
+from homeassistant.util import dt as dt_util
 
 from homeassistant.components import persistent_notification
 
@@ -345,6 +346,22 @@ class WasteTypeSensor(BaseSensor):
         """Return the device class for timestamp sensors."""
         if self.date_object:
             return SensorDeviceClass.TIMESTAMP
+
+    @property
+    def state(self):
+        """Return the state, as an ISO 8601 timestamp with a time zone for timestamp sensors.
+
+        Home Assistant cannot use timestamps without a time zone in triggers and
+        conditions. A state restored from an older version may not have one yet.
+        """
+        if not self.date_object or self._state is None:
+            return self._state
+        date = self._state if isinstance(self._state, datetime) else dt_util.parse_datetime(self._state)
+        if date is None:
+            return None
+        if date.tzinfo is None:
+            date = date.replace(tzinfo=dt_util.DEFAULT_TIME_ZONE)
+        return date.isoformat()
 
     def _restore_entity_picture(self, state):
         """Restore the entity picture, preferring the current built-in icon."""
