@@ -216,7 +216,12 @@ class BaseSensor(RestoreEntity, SensorEntity):
         )
 
     async def async_added_to_hass(self):
-        """Restore the last known state upon adding to Home Assistant."""
+        """Restore the last known state when there is no calendar yet."""
+        collector = getattr(self.data, "collector", None)
+        if collector is not None and (collector.last_update_success or len(collector.collections)):
+            # The sensor was already updated from the calendar. The last state may
+            # belong to another day or address and could trigger automations.
+            return
         state = await self.async_get_last_state()
         if state is not None:
             _LOGGER.debug("Restoring last state for sensor: %s", state)
