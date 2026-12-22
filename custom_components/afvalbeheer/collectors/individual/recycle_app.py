@@ -6,7 +6,7 @@ from datetime import datetime, timedelta
 
 import requests
 
-from ..base import WasteCollector
+from ..base import WasteCollector, find_by_name
 from ...models import WasteCollection, WasteCollectionRepository
 from ...const import (
     WASTE_TYPE_BULKLITTER, WASTE_TYPE_GLASS, WASTE_TYPE_GREEN, WASTE_TYPE_GREY,
@@ -50,6 +50,9 @@ class RecycleApp(WasteCollector):
         'omb': WASTE_TYPE_GREY,
     }
 
+    # IDs stored by older versions may belong to a street with a similar name.
+    _check_stored_street = False
+
     def __init__(self, hass, waste_collector, postcode, street_number, suffix, custom_mapping, street_name):
         super().__init__(hass, waste_collector, postcode, street_number, suffix, custom_mapping)
         self.street_name = street_name
@@ -84,6 +87,7 @@ class RecycleApp(WasteCollector):
             _LOGGER.error('No postcode found for RecycleApp')
             return
 
+        found = []
         for zipcode in zipcodes:
             zipcode_id = zipcode['id']
             response = requests.get(
@@ -95,21 +99,20 @@ class RecycleApp(WasteCollector):
             if response.status_code != 200:
                 _LOGGER.error('Invalid response from server for street_id')
                 continue
-            streets = response.json().get('items', [])
-            if not streets:
-                continue
+            found.extend((zipcode_id, street) for street in response.json().get('items', []))
 
-            self.postcode_id = zipcode_id
-            for item in streets:
-                if item.get('name') == self.street_name or item.get('names', {}).get('nl') == self.street_name:
-                    self.street_id = item['id']
-                    break
-            if not self.street_id:
-                self.street_id = streets[0]['id']
-            self._auth_changed = True
+        match = find_by_name(
+            found, self.street_name,
+            lambda item: [item[1].get('name'), *(item[1].get('names') or {}).values()],
+        )
+        if not match:
+            _LOGGER.error('No street found for RecycleApp! Use the exact name from the RecycleApp website')
             return
 
-        _LOGGER.error('No street found for RecycleApp')
+        self.postcode_id = match[0]
+        self.street_id = match[1]['id']
+        self._check_stored_street = False
+        self._auth_changed = True
 
     async def __load_auth_data(self):
         """Load persisted RecycleApp auth and location data once."""
@@ -126,6 +129,7 @@ class RecycleApp(WasteCollector):
 
         self.postcode_id = data.get('postcode_id') or ''
         self.street_id = data.get('street_id') or ''
+        self._check_stored_street = not data.get('street_checked')
 
     async def __save_auth_data(self):
         """Persist RecycleApp auth and location data when it changes."""
@@ -136,6 +140,7 @@ class RecycleApp(WasteCollector):
             'postcode_id': self.postcode_id,
             'street_id': self.street_id,
             'street_name': self.street_name,
+            'street_checked': not self._check_stored_street,
         })
         self._auth_changed = False
 
@@ -173,10 +178,14 @@ class RecycleApp(WasteCollector):
         old_ids = (self.postcode_id, self.street_id)
         old_auth_changed = self._auth_changed
         self.__clear_location_ids()
-        self.__get_location_ids()
-        if not self.postcode_id or not self.street_id:
-            self.postcode_id, self.street_id = old_ids
-            self._auth_changed = old_auth_changed
+        try:
+            self.__get_location_ids()
+        finally:
+            found = bool(self.postcode_id and self.street_id)
+            if not found:
+                self.postcode_id, self.street_id = old_ids
+                self._auth_changed = old_auth_changed
+        if not found:
             return False
         changed = (self.postcode_id, self.street_id) != old_ids
         self._auth_changed = old_auth_changed or changed
@@ -187,6 +196,12 @@ class RecycleApp(WasteCollector):
 
         try:
             await self.__load_auth_data()
+
+            if self.postcode_id and self.street_id and self._check_stored_street:
+                await self.hass.async_add_executor_job(self.__refresh_location_ids)
+                if not self._check_stored_street:
+                    self._auth_changed = True
+                    await self.__save_auth_data()
 
             if not self.postcode_id or not self.street_id:
                 await self.hass.async_add_executor_job(self.__get_location_ids)

@@ -5,6 +5,7 @@ import asyncio
 import hashlib
 import json
 import logging
+import re
 from abc import ABC, abstractmethod
 
 from homeassistant.exceptions import HomeAssistantError
@@ -15,6 +16,24 @@ from ..const import DOMAIN
 from ..models import WasteCollection, WasteCollectionRepository
 
 _LOGGER = logging.getLogger(__name__)
+
+
+def find_by_name(items, name, get_names, whole_words=False):
+    """Return the search result for a street or city, or None when it is not certain.
+
+    Search APIs also return names that only contain the text. Use the result with
+    exactly this name, otherwise the only one with a word that starts with it.
+    """
+    wanted = (name or "").strip().casefold()
+    if not wanted:
+        return None
+    named = [(item, [str(value).casefold() for value in get_names(item) if value]) for item in items]
+    for item, names in named:
+        if wanted in names:
+            return item
+    pattern = re.compile(rf"(?<!\w){re.escape(wanted)}" + (r"(?!\w)" if whole_words else ""))
+    matches = [item for item, names in named if any(pattern.search(value) for value in names)]
+    return matches[0] if len(matches) == 1 else None
 
 
 class WasteCollector(ABC):
