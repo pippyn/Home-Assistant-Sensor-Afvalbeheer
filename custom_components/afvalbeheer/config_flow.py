@@ -6,7 +6,6 @@ import requests
 from homeassistant import config_entries
 from homeassistant.core import callback
 from homeassistant.const import CONF_NAME
-from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import selector
 from .const import (
     DOMAIN, CONF_ID, CONF_WASTE_COLLECTOR, CONF_POSTCODE, CONF_STREET_NUMBER, CONF_SUFFIX,
@@ -408,18 +407,6 @@ class AfvalbeheerConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 removed_count += 1
             except KeyError as e:
                 _LOGGER.error("Failed to remove YAML entity %s: %s", entity_id, e)
-        
-        # Force registry save to ensure entities are fully removed
-        if removed_count > 0:
-            _LOGGER.info("Forcing entity registry save to ensure cleanup")
-            try:
-                # Force the registry to save and clear its cache
-                await entity_registry.async_load()
-                # Small delay to ensure registry is updated
-                import asyncio
-                await asyncio.sleep(0.1)
-            except HomeAssistantError as e:
-                _LOGGER.warning("Could not force registry update: %s", e)
         
         _LOGGER.info("YAML cleanup completed. Removed %d entities", removed_count)
 
