@@ -5,7 +5,7 @@ import logging
 from datetime import datetime, timedelta
 import requests
 
-from ..base import WasteCollector
+from ..base import WasteCollector, find_by_name
 from ...models import WasteCollection, WasteCollectionRepository
 from ...const import (
     WASTE_TYPE_BULKLITTER, WASTE_TYPE_BULKYGARDENWASTE, WASTE_TYPE_GREEN,
@@ -56,11 +56,13 @@ class LimburgNetCollector(WasteCollector):
             timeout=DEFAULT_REQUEST_TIMEOUT
         ).json()
 
-        if not response or not response[0].get('nisCode'):
-            _LOGGER.error('City not found!')
+        # Merged cities have a combined name, such as Tessenderlo-Ham.
+        city = find_by_name(response or [], self.city_name, lambda item: [item.get('naam')], whole_words=True)
+        if not city or not city.get('nisCode'):
+            _LOGGER.error('City not found! Use the exact name from the Limburg.net website')
             return
 
-        self.city_id = response[0]["nisCode"]
+        self.city_id = city['nisCode']
 
         response = requests.get(
             '{}/afval-kalender/gemeente/{}/straten/search'.format(self.main_url, self.city_id),
@@ -68,11 +70,12 @@ class LimburgNetCollector(WasteCollector):
             timeout=DEFAULT_REQUEST_TIMEOUT
         ).json()
 
-        if not response or not response[0].get('nummer'):
-            _LOGGER.error('Street not found!')
+        street = find_by_name(response or [], self.street_name, lambda item: [item.get('naam')])
+        if not street or not street.get('nummer'):
+            _LOGGER.error('Street not found! Use the exact name from the Limburg.net website')
             return
 
-        self.street_id = response[0]['nummer']
+        self.street_id = street['nummer']
 
     def __get_data(self):
         _LOGGER.debug("Fetching data from Limburg.net")
@@ -101,6 +104,9 @@ class LimburgNetCollector(WasteCollector):
         try:
             if not self.city_id or not self.street_id:
                 await self.hass.async_add_executor_job(self.__fetch_address)
+
+            if not self.city_id or not self.street_id:
+                return False
 
             response = await self.hass.async_add_executor_job(self.__get_data)
 
