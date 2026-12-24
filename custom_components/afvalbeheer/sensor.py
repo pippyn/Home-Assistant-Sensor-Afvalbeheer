@@ -678,13 +678,15 @@ class OmrinDiftarSensor(BaseSensor):
         waste_info = diftar_data.get(self.waste_type, None)
 
         if not waste_info:
-            self._state = 0
+            # Omrin only sends diftar data for the bins that are charged per emptying.
+            # No data is not the same as no emptyings, so the state stays unknown.
+            self._state = None
             self._attrs = {
                 ATTR_WASTE_COLLECTOR: self.waste_collector,
                 'last_emptied': None,
                 'emptied_dates_this_year': [],
-                'total_count_this_year': 0,
-                'total_weight': 0,
+                'total_count_this_year': None,
+                'total_weight': None,
             }
             return
 
