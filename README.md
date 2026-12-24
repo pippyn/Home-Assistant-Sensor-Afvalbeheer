@@ -26,8 +26,12 @@ ACV, Afval3xBeter, Afvalstoffendienstkalender, AfvalAlert, Alkmaar, Almere, Alph
 
 ## Installation
 
-### HACS (Recommended)
-- Search for "Afvalbeheer" in HACS and install. Included by default.
+### Marketplace (Recommended)
+- On Home Assistant 2026.11 or newer, go to **Settings** → **Marketplace**, search for "Afvalbeheer" and install. Included by default.
+- To try a pre-release, go to **Settings** → **Devices & services** → **Marketplace**, open the Afvalbeheer device, enable its **Pre-release** entity and turn it on.
+
+### HACS
+- On Home Assistant 2026.10 or older, search for "Afvalbeheer" in HACS and install. Included by default.
 
 ### Manual
 - Copy the files from `/custom_components/afvalbeheer/` to `[homeassistant]/config/custom_components/afvalbeheer/`.
