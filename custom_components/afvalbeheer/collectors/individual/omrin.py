@@ -350,6 +350,7 @@ class OmrinCollector(WasteCollector):
             total_count = 0
             total_weight = 0.0
             per_year_counts = {}
+            weighings = []  # (date, weight), weight is None when it is not known
             failed_dates = []
 
             for year in fraction.get('years', []):
@@ -368,6 +369,7 @@ class OmrinCollector(WasteCollector):
                                     total_count += 1
                                     year_count += 1
                                     total_weight += weight or 0
+                                    weighings.append((date, weight or None))
                                 except (ValueError, TypeError, AttributeError):
                                     failed_dates.append(date_str)
                 if year_number and year_count > 0:
@@ -382,6 +384,14 @@ class OmrinCollector(WasteCollector):
             # Sort dates descending (most recent first)
             emptied_dates.sort(reverse=True)
 
+            weighings.sort(key=lambda weighing: weighing[0], reverse=True)
+
+            # Not every municipality weighs the bins, so only use years with a known weight
+            per_year_weights = {}
+            for date, weight in weighings:
+                if weight is not None:
+                    per_year_weights[date.year] = per_year_weights.get(date.year, 0) + weight
+
             # Filter for current year
             current_year_dates = [d for d in emptied_dates if d.year == current_year]
 
@@ -394,6 +404,11 @@ class OmrinCollector(WasteCollector):
                 'last_emptied': emptied_dates[0] if emptied_dates else None,
                 'waste_type_slug': waste_type_slug,
                 'per_year_counts': per_year_counts,
+                'current_year': current_year,
+                'current_year_weighings': [w for w in weighings if w[0].year == current_year],
+                'current_year_weight': per_year_weights.get(current_year, 0) if per_year_weights else None,
+                'last_weight': weighings[0][1] if weighings else None,
+                'per_year_weights': per_year_weights,
             }
             _LOGGER.debug(
                 "Diftar %s: %d times emptied this year, last: %s",
