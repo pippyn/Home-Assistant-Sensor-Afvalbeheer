@@ -81,6 +81,7 @@ This integration works with the following waste collectors:
   - Tilburg
   - TwenteMilieu
   - Uithoorn
+  - Utrecht
   - Venlo
   - Venray
   - Voorschoten
