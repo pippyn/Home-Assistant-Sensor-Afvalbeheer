@@ -30,6 +30,7 @@ This integration works with the following waste collectors:
   - Avri
   - BAR
   - Berkelland
+  - Best
   - Blink
   - Breda
   - Circulus
@@ -48,6 +49,7 @@ This integration works with the following waste collectors:
   - Hellendoorn
   - HVC
   - Irado
+  - Leiden
   - Limburg.NET (don't forget the streetname and cityname option)
   - Lingewaard
   - Maassluis
