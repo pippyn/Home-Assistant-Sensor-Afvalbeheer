@@ -1,6 +1,7 @@
 {
   "domain": "afvalbeheer",
   "name": "Afvalbeheer",
+  "categories": ["local_services"],
   "codeowners": ["@pippyn"],
   "config_flow": true,
   "dependencies": ["http"],
