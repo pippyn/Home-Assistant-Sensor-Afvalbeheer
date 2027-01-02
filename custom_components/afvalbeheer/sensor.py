@@ -1,9 +1,9 @@
 import logging
 from datetime import datetime, timedelta
 
-from homeassistant.components.sensor import SensorEntity, SensorDeviceClass
+from homeassistant.components.sensor import SensorDeviceClass, SensorEntity, SensorStateClass
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.const import CONF_RESOURCES
+from homeassistant.const import CONF_RESOURCES, UnitOfMass
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.restore_state import RestoreEntity
@@ -120,7 +120,8 @@ async def async_setup_platform(hass, config, async_add_entities, discovery_info=
     if hasattr(data, 'collector') and hasattr(data.collector, 'diftar_data') and hasattr(data.collector, 'has_credentials') and data.collector.has_credentials:
         for waste_type in config_data[CONF_RESOURCES]:
             entities.append(OmrinDiftarSensor(data, waste_type, config_data))
-        _LOGGER.debug("Added OmrinDiftarSensor entities for waste types: %s", config_data[CONF_RESOURCES])
+            entities.append(OmrinWeightSensor(data, waste_type, config_data))
+        _LOGGER.debug("Added OmrinDiftarSensor and OmrinWeightSensor entities for waste types: %s", config_data[CONF_RESOURCES])
 
     if config_data.get(CONF_UPCOMING):
         entities.extend([WasteDateSensor(data, config_data, timedelta(days=delta)) for delta in (0, 1)])
@@ -707,3 +708,63 @@ class OmrinDiftarSensor(BaseSensor):
         per_year_counts = waste_info.get('per_year_counts', {})
         for year, count in sorted(per_year_counts.items()):
             self._attrs[f'ophalingen_{year}'] = count
+
+
+class OmrinWeightSensor(BaseSensor):
+    """
+    Sensor showing the collected weight for an Omrin waste type.
+
+    State: weight collected this year in kg, unknown when the bin is not weighed.
+    Attributes: weight of the last emptying, of each emptying this year and per year.
+    """
+    _attr_device_class = SensorDeviceClass.WEIGHT
+    _attr_state_class = SensorStateClass.TOTAL
+    _attr_native_unit_of_measurement = UnitOfMass.KILOGRAMS
+    _attr_suggested_display_precision = 1
+    _attr_icon = "mdi:weight-kilogram"
+
+    def __init__(self, data, waste_type, config):
+        super().__init__(data, config)
+        self.waste_type = waste_type
+        self._attr_name = _format_sensor(
+            config.get(CONF_NAME), config.get(CONF_NAME_PREFIX), self.waste_collector, f"{self.waste_type} gewicht dit jaar"
+        )
+        self._attr_unique_id = _format_unique_id(
+            config.get(CONF_NAME), config.get(CONF_NAME_PREFIX), self.waste_collector, f"{self.waste_type}_gewicht_dit_jaar", self.entry_id, config.get(CONF_POSTCODE), config.get(CONF_STREET_NUMBER)
+        ).lower()
+
+    @property
+    def state(self):
+        """Return the state through SensorEntity, so another unit can be chosen."""
+        return SensorEntity.state.fget(self)
+
+    async def async_added_to_hass(self):
+        """Stay unknown until there is data, an old weight may belong to another year."""
+
+    def update(self):
+        """Update the state and attributes of the weight sensor."""
+        diftar_data = getattr(self.data.collector, 'diftar_data', {})
+        waste_info = diftar_data.get(self.waste_type) or {}
+
+        self._attr_native_value = waste_info.get('current_year_weight')
+        # The weight starts again at 0 each year
+        year = waste_info.get('current_year')
+        if year != dt_util.now().year:
+            # Do not publish last year's cached annual total after midnight or a failed refresh.
+            self._attr_native_value = None
+        self._attr_last_reset = dt_util.start_of_local_day(datetime(year, 1, 1)) if year else None
+
+        last_emptied = waste_info.get('last_emptied')
+        self._attrs = {
+            ATTR_WASTE_COLLECTOR: self.waste_collector,
+            'last_emptied': last_emptied.strftime('%Y-%m-%d') if last_emptied else None,
+            'last_weight': waste_info.get('last_weight'),
+            'weights_this_year': [
+                {'date': date.strftime('%Y-%m-%d'), 'weight': weight}
+                for date, weight in waste_info.get('current_year_weighings', [])
+            ],
+        }
+
+        # Add the weight per year as attributes (e.g. gewicht_2024: 120.5)
+        for year, weight in sorted(waste_info.get('per_year_weights', {}).items()):
+            self._attrs[f'gewicht_{year}'] = weight
