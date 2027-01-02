@@ -60,6 +60,8 @@ class AfvalwijzerCollector(WasteCollector):
 
         try:
             r = await self.hass.async_add_executor_job(self.__get_data)
+            _LOGGER.debug('Afvalwijzer response: HTTP %s, %s bytes', r.status_code, len(r.content))
+            r.raise_for_status()
             response = r.json()
 
             data = []
@@ -67,15 +69,16 @@ class AfvalwijzerCollector(WasteCollector):
             if not isinstance(response, dict):
                 return False
 
-            if 'ophaaldagen' in response:
-                if not isinstance(response['ophaaldagen']['data'], list):
+            for key in ('ophaaldagen', 'ophaaldagenNext'):
+                if key not in response:
+                    _LOGGER.debug('Afvalwijzer section %s is absent', key)
+                    continue
+                section = response[key]
+                if not isinstance(section, dict) or not isinstance(section.get('data'), list):
+                    _LOGGER.error('Invalid Afvalwijzer calendar section: %s', key)
                     return False
-                data = data + response['ophaaldagen']['data']
-
-            if 'ophaaldagenNext' in response:
-                if not isinstance(response['ophaaldagenNext']['data'], list):
-                    return False
-                data = data + response['ophaaldagenNext']['data']
+                _LOGGER.debug('Afvalwijzer section %s: %s entries', key, len(section['data']))
+                data.extend(section['data'])
 
             if 'ophaaldagen' not in response and 'ophaaldagenNext' not in response:
                 _LOGGER.error('No Waste data found!')
@@ -102,6 +105,10 @@ class AfvalwijzerCollector(WasteCollector):
                 )
                 if collection not in collections:
                     collections.add(collection)
+
+            if not len(collections):
+                _LOGGER.error('Afvalwijzer returned no usable collection dates; keeping the previous calendar')
+                return False
 
             self.collections = collections
             return True

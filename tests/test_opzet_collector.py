@@ -16,6 +16,7 @@ from custom_components.afvalbeheer.const import (
     CONF_STREET_NUMBER,
     CONF_UPDATE_INTERVAL,
     CONF_WASTE_COLLECTOR,
+    DOMAIN,
     WASTE_TYPE_GREEN,
     WASTE_TYPE_GREY,
 )
@@ -66,6 +67,8 @@ class _Session:
                 raise calendar
             if calendar is None:
                 return _Response(None, status_code=404)
+            if isinstance(calendar, _Response):
+                return calendar
             return _Response(calendar)
         raise AssertionError(f"unexpected url {url}")
 
@@ -112,6 +115,33 @@ async def _update(hass, calendars, streams=None):
 
 def _dates(collector, waste_type):
     return sorted(c.date.date().isoformat() for c in collector.collections if c.waste_type == waste_type)
+
+
+@pytest.mark.parametrize("name, host", [
+    ("Middelburg", "afvalwijzer.middelburg.nl"),
+    ("Middelburg-Vlissingen", "afvalwijzer.middelburgvlissingen.nl"),
+    ("Best", "afvalkalender.gemeentebest.nl"),
+])
+async def test_middelburg_and_vlissingen_use_separate_calendars(hass, requests_mock, monkeypatch, name, host):
+    _freeze(monkeypatch, datetime(2027, 1, 1))
+    url = f"https://{host}/rest/adressen"
+    requests_mock.get(f"{url}/1234AB-1", json=[{"bagId": "123"}])
+    requests_mock.get(f"{url}/123/afvalstromen", json=[{"id": GFT, "menu_title": "GFT en etensresten"}])
+    requests_mock.get(f"{url}/123/kalender/2027", json=[
+        {"afvalstroom_id": GFT, "ophaaldatum": "2027-01-12"},
+    ])
+    requests_mock.get(f"{url}/123/kalender/2028", json=[])
+
+    flow = hass.config_entries.flow
+    result = await flow.async_init(DOMAIN, context={"source": "user"})
+    for user_input in (
+        {CONF_WASTE_COLLECTOR: name},
+        {CONF_POSTCODE: "1234AB", CONF_STREET_NUMBER: "1"},
+        {"use_custom_mapping": False},
+    ):
+        result = await flow.async_configure(result["flow_id"], user_input)
+    assert result["step_id"] == "resources"
+    assert result["data_schema"].schema[CONF_RESOURCES].config["options"] == [WASTE_TYPE_GREEN]
 
 
 async def test_full_calendar_is_used(hass):
@@ -214,3 +244,47 @@ async def test_existing_collections_survive_a_processing_failure(hass, monkeypat
         await collector.update()
 
     assert list(collector.collections) == [existing]
+
+
+@pytest.mark.parametrize('failure', [
+    requests.exceptions.Timeout('timeout'), ValueError('invalid JSON'), {'error': 'invalid shape'},
+    _Response(None, status_code=500), _Response(None, status_code=403),
+])
+async def test_calendar_failure_preserves_existing_dates(hass, failure):
+    year = date.today().year
+    collector = _collector(hass, _Session({year: failure, year + 1: []}))
+    existing = WasteCollection.create(
+        date=datetime(2099, 1, 1), waste_type=WASTE_TYPE_GREEN, waste_type_slug='gft',
+    )
+    collector.collections.add(existing)
+
+    assert await collector.update() is False
+    assert list(collector.collections) == [existing]
+
+
+async def test_calendar_failure_without_any_pickups_is_not_success(hass):
+    collector = _collector(hass, _Session(
+        {date.today().year: requests.exceptions.ConnectionError('down')},
+        streams=[{'id': GFT, 'menu_title': 'gft', 'ophaaldatum': None}],
+    ))
+    assert await collector.update() is False
+
+
+async def test_valid_empty_calendars_can_clear_old_dates(hass):
+    year = date.today().year
+    collector = _collector(hass, _Session(
+        {year: [], year + 1: []}, streams=[{'id': GFT, 'menu_title': 'gft', 'ophaaldatum': None}],
+    ))
+    collector.collections.add(WasteCollection.create(
+        date=datetime(2099, 1, 1), waste_type=WASTE_TYPE_GREEN, waste_type_slug='gft',
+    ))
+    assert await collector.update() is True
+    assert list(collector.collections) == []
+
+
+@pytest.mark.parametrize('status', [204, 404])
+async def test_unpublished_calendar_uses_next_pickups(hass, status):
+    year = date.today().year
+    collector = _collector(hass, _Session({year: _Response(None, status), year + 1: []}))
+    assert await collector.update() is True
+    assert _dates(collector, WASTE_TYPE_GREEN) == [_day(3)]

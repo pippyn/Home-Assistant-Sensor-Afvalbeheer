@@ -63,6 +63,7 @@ async def test_requests_identify_integration_and_load_collections(collector, htt
     assert collections[0].date == datetime(2099, 1, 2)
     assert collector.async_save_auth_data.call_args.args[0] == {
         'refresh_token': 'refresh', 'id_token': 'token', 'address_id': 'address',
+        'address_suffix': '',
     }
 
 
@@ -70,6 +71,7 @@ async def test_cached_auth_and_address_are_reused(collector, http):
     post, get = http
     collector.async_load_auth_data.return_value = {
         'refresh_token': 'stored-refresh', 'id_token': 'old-token', 'address_id': 'stored-address',
+        'address_suffix': '',
     }
     post.return_value = _response({'id_token': 'new-token'})
     get.side_effect = None
@@ -163,3 +165,77 @@ async def test_invalid_calendar_json_preserves_collections(collector, http):
     assert await collector.update() is False
 
     assert list(collector.collections) == [existing]
+
+
+@pytest.mark.parametrize('suffix, addresses', [
+    ('B', [{'addressId': 'other', 'addition': 'A'}]),
+    ('', [{'addressId': 'other', 'addition': 'A'}]),
+    ('A', [{'addressId': 'one', 'addition': 'A'}, {'addressId': 'two', 'addition': 'A'}]),
+])
+async def test_unmatched_or_ambiguous_suffix_stops_calendar(collector, http, suffix, addresses):
+    _, get = http
+    collector.suffix = suffix
+    get.side_effect = [_response(addresses)]
+    existing = WasteCollection.create(
+        date=datetime(2099, 1, 1), waste_type=WASTE_TYPE_GREEN, waste_type_slug='gft',
+    )
+    collector.collections.add(existing)
+
+    assert await collector.update() is False
+    assert not collector.address_id
+    assert get.call_count == 1
+    assert list(collector.collections) == [existing]
+
+
+@pytest.mark.parametrize('suffix, addition', [(' a ', 'A'), ('', None), ('', '')])
+async def test_exact_suffix_is_selected(collector, http, suffix, addition):
+    _, get = http
+    collector.suffix = suffix
+    get.side_effect = [
+        _response([{'addressId': 'right', 'addition': addition}, {'addressId': 'wrong', 'addition': 'B'}]),
+        _response([]),
+    ]
+    assert await collector.update() is True
+    assert collector.address_id == 'right'
+    assert get.call_args.args[0].endswith('/address/right/calendar')
+
+
+async def test_legacy_cached_address_is_revalidated(collector, http):
+    post, get = http
+    collector.async_load_auth_data.return_value = {
+        'refresh_token': 'stored-refresh', 'address_id': 'unsafe-old-address',
+    }
+    post.return_value = _response({'id_token': 'new-token'})
+
+    assert await collector.update() is True
+    assert get.call_count == 2
+    assert collector.address_id == 'address'
+
+
+@pytest.mark.parametrize('name, company_code', [
+    ('Leiden', '452048812597352136'),
+    ('Utrecht', '452048812597339479'),
+])
+async def test_new_municipalities_route_through_config_flow(hass, requests_mock, name, company_code):
+    from custom_components.afvalbeheer.const import (
+        CONF_POSTCODE, CONF_RESOURCES, CONF_STREET_NUMBER, CONF_WASTE_COLLECTOR, DOMAIN,
+    )
+
+    requests_mock.post(
+        'https://www.googleapis.com/identitytoolkit/v3/relyingparty/signupNewUser',
+        json={'refreshToken': 'refresh', 'idToken': 'token'},
+    )
+    base = f'https://europe-west3-burgerportaal-production.cloudfunctions.net/exposed/organisations/{company_code}'
+    requests_mock.get(f'{base}/address?zipcode=1234AB&housenumber=1', json=[{'addressId': 'synthetic'}])
+    requests_mock.get(f'{base}/address/synthetic/calendar', json=[
+        {'fraction': 'GFT', 'collectionDate': '2099-01-02'},
+    ])
+    result = await hass.config_entries.flow.async_init(DOMAIN, context={'source': 'user'})
+    for user_input in (
+        {CONF_WASTE_COLLECTOR: name},
+        {CONF_POSTCODE: '1234AB', CONF_STREET_NUMBER: '1'},
+        {'use_custom_mapping': False},
+    ):
+        result = await hass.config_entries.flow.async_configure(result['flow_id'], user_input)
+    assert result['step_id'] == 'resources'
+    assert result['data_schema'].schema[CONF_RESOURCES].config['options'] == [WASTE_TYPE_GREEN]

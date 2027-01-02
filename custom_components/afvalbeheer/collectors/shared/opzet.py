@@ -139,13 +139,19 @@ class OpzetCollector(WasteCollector):
             with _force_ipv4_resolution():
                 response = self._session.get(url, verify=self._verify, timeout=DEFAULT_REQUEST_TIMEOUT)
             if response.status_code != 200:
-                return []
+                if response.status_code in (204, 404):
+                    return []
+                _LOGGER.warning('Calendar for %s returned HTTP %s', year, response.status_code)
+                return None
             data = response.json()
         except (requests.exceptions.RequestException, ValueError) as exc:
-            _LOGGER.debug('Calendar for %s not available: %r', year, exc)
-            return []
+            _LOGGER.warning('Calendar for %s failed: %r', year, exc)
+            return None
 
-        return data if isinstance(data, list) else []
+        if not isinstance(data, list):
+            _LOGGER.warning('Calendar for %s is not a list', year)
+            return None
+        return data
 
     @staticmethod
     def __parse_date(value):
@@ -156,7 +162,7 @@ class OpzetCollector(WasteCollector):
             return None
 
     def __get_calendar_dates(self, streams):
-        """Return (waste stream, date) pairs from today on, from this year's and next year's calendar.
+        """Return future (waste stream, date) pairs and whether any calendar request failed.
 
         Entries that can't be used (not an object, unknown stream, missing or invalid date) are skipped,
         so one bad entry doesn't cost the rest of the calendar.
@@ -164,8 +170,13 @@ class OpzetCollector(WasteCollector):
         streams_by_id = {item.get('id'): item for item in streams if isinstance(item, dict)}
         today = datetime.now().date()
         dates = []
+        failed = False
         for year in (today.year, today.year + 1):
-            for entry in self.__get_calendar(year):
+            calendar = self.__get_calendar(year)
+            if calendar is None:
+                failed = True
+                continue
+            for entry in calendar:
                 if not isinstance(entry, dict):
                     _LOGGER.debug('Skipping calendar entry that is not an object: %r', entry)
                     continue
@@ -178,7 +189,7 @@ class OpzetCollector(WasteCollector):
                     continue
                 if date.date() >= today:
                     dates.append((item, date))
-        return dates
+        return dates, failed
 
     async def _async_update(self) -> bool:
         _LOGGER.debug("Updating Waste collection dates using Opzet API")
@@ -199,7 +210,7 @@ class OpzetCollector(WasteCollector):
             # The afvalstromen endpoint only holds the next pickup per waste stream. The calendar endpoint,
             # which the municipalities' own websites use, holds the whole year. Use both: a stream that the
             # calendar leaves out still gets its next pickup.
-            calendar_dates = await self.hass.async_add_executor_job(self.__get_calendar_dates, response)
+            calendar_dates, calendar_failed = await self.hass.async_add_executor_job(self.__get_calendar_dates, response)
             next_dates = []
             for item in response:
                 date = self.__parse_date(item.get('ophaaldatum'))
@@ -225,6 +236,10 @@ class OpzetCollector(WasteCollector):
                 )
                 if collection not in collections:
                     collections.append(collection)
+
+            if calendar_failed and (len(self.collections) or not collections):
+                _LOGGER.error('Calendar requests failed; retaining previous collections')
+                return False
 
             repository = WasteCollectionRepository()
             for collection in collections:
