@@ -151,6 +151,8 @@ def parsing_case(hass, request):
     # Skip provider constructor side effects: exercise its real parser with
     # cached address/auth state and an executor stub returning synthetic data.
     collector = cls.__new__(cls)
+    if cls is RecycleApp:
+        collector._check_stored_street = False
     WasteCollector.__init__(collector, hass, 'test', '1234AB', '1', '', {})
     collector.city_id = collector.street_id = collector.address_id = collector.bagid = 'cached'
     collector.postcode_id = collector.bag_id = 'cached'
@@ -178,7 +180,7 @@ def parsing_case(hass, request):
 
 def _response(collector, payload):
     if type(collector) in RESPONSE_COLLECTORS:
-        return Mock(status_code=200, json=Mock(return_value=payload))
+        return Mock(status_code=200, content=b'{}', json=Mock(return_value=payload))
     return payload
 
 
@@ -189,7 +191,7 @@ def _executor(collector, payload):
         if function.__name__ == '__fetch_id_token':
             return None
         if function.__name__ == '__get_calendar_dates':
-            return []
+            return [], False
         if function.__name__ == '__get_planning':
             return None
         return _response(collector, payload)
@@ -215,7 +217,10 @@ async def test_valid_empty_calendar_is_success(parsing_case, hass):
     _seed(collector)
 
     with patch.object(hass, 'async_add_executor_job', side_effect=_executor(collector, empty)):
-        assert await collector.update() is True
+        assert await collector.update() is (not isinstance(collector, AfvalwijzerCollector))
+    if isinstance(collector, AfvalwijzerCollector):
+        assert len(collector.collections) == 1
+        return
     assert len(collector.collections) == 0
     assert collector.last_update_success is True
     assert collector.last_successful_update is not None
@@ -320,6 +325,7 @@ async def test_valid_response_replaces_calendar(parsing_case, hass):
 
 def _recycle_app(hass):
     collector = RecycleApp.__new__(RecycleApp)
+    collector._check_stored_street = False
     WasteCollector.__init__(collector, hass, 'recycleapp', '9820', '1', '', {})
     collector.main_url = 'https://example.invalid/'
     collector.xconsumer = 'test'

@@ -109,10 +109,11 @@ class AmsterdamCollector(WasteCollector):
         
         for fmt in date_formats:
             try:
-                parsed_date = datetime.strptime(date_str, fmt)
-                # If format is day-month only, add current year
                 if fmt == '%d-%m':
-                    parsed_date = datetime(today.year, parsed_date.month, parsed_date.day)
+                    # Include the target year during parsing, including leap-day validation.
+                    parsed_date = datetime.strptime(f'{date_str}-{today.year}', '%d-%m-%Y')
+                else:
+                    parsed_date = datetime.strptime(date_str, fmt)
                 return parsed_date
             except ValueError:
                 continue

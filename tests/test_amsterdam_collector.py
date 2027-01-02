@@ -17,6 +17,19 @@ def collector(hass):
     return AmsterdamCollector(hass, "amsterdam", "1234AB", "1", "", {})
 
 
+@pytest.mark.filterwarnings('error::DeprecationWarning')
+@pytest.mark.parametrize('value, year, expected', [
+    ('23-1', 2027, datetime(2027, 1, 23)),
+    ('29-2', 2028, datetime(2028, 2, 29)),
+    ('29-2', 2027, None),
+    ('31-4', 2027, None),
+    ('23-1-27', 2027, datetime(2027, 1, 23)),
+    ('23-1-2028', 2027, datetime(2028, 1, 23)),
+])
+def test_date_parsing_includes_year_without_warnings(collector, value, year, expected):
+    assert collector._parse_date(value, datetime(year, 1, 1)) == expected
+
+
 @pytest.mark.parametrize("hour", [0, 9, 23])
 def test_monthly_collection_includes_today(collector, hour):
     """Keep today's first-Tuesday pickup, even after midnight."""
