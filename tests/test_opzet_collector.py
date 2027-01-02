@@ -16,6 +16,7 @@ from custom_components.afvalbeheer.const import (
     CONF_STREET_NUMBER,
     CONF_UPDATE_INTERVAL,
     CONF_WASTE_COLLECTOR,
+    DOMAIN,
     WASTE_TYPE_GREEN,
     WASTE_TYPE_GREY,
 )
@@ -112,6 +113,32 @@ async def _update(hass, calendars, streams=None):
 
 def _dates(collector, waste_type):
     return sorted(c.date.date().isoformat() for c in collector.collections if c.waste_type == waste_type)
+
+
+@pytest.mark.parametrize("name, host", [
+    ("Middelburg", "afvalwijzer.middelburg.nl"),
+    ("Middelburg-Vlissingen", "afvalwijzer.middelburgvlissingen.nl"),
+])
+async def test_middelburg_and_vlissingen_use_separate_calendars(hass, requests_mock, monkeypatch, name, host):
+    _freeze(monkeypatch, datetime(2027, 1, 1))
+    url = f"https://{host}/rest/adressen"
+    requests_mock.get(f"{url}/1234AB-1", json=[{"bagId": "123"}])
+    requests_mock.get(f"{url}/123/afvalstromen", json=[{"id": GFT, "menu_title": "GFT en etensresten"}])
+    requests_mock.get(f"{url}/123/kalender/2027", json=[
+        {"afvalstroom_id": GFT, "ophaaldatum": "2027-01-12"},
+    ])
+    requests_mock.get(f"{url}/123/kalender/2028", json=[])
+
+    flow = hass.config_entries.flow
+    result = await flow.async_init(DOMAIN, context={"source": "user"})
+    for user_input in (
+        {CONF_WASTE_COLLECTOR: name},
+        {CONF_POSTCODE: "1234AB", CONF_STREET_NUMBER: "1"},
+        {"use_custom_mapping": False},
+    ):
+        result = await flow.async_configure(result["flow_id"], user_input)
+    assert result["step_id"] == "resources"
+    assert result["data_schema"].schema[CONF_RESOURCES].config["options"] == [WASTE_TYPE_GREEN]
 
 
 async def test_full_calendar_is_used(hass):

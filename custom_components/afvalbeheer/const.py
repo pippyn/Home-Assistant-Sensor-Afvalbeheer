@@ -153,6 +153,7 @@ OPZET_COLLECTOR_URLS = {
     'gad':                          'https://inzamelkalender.gad.nl',
     'hvc':                          'https://inzamelkalender.hvcgroep.nl',
     'lingewaard':                   'https://afvalwijzer.lingewaard.nl',
+    'middelburg':                   'https://afvalwijzer.middelburg.nl',
     'middelburg-vlissingen':        'https://afvalwijzer.middelburgvlissingen.nl',
     'mijnafvalzaken':               'https://mijnafvalzaken.nl',
     'montfoort':                    'https://cyclusnv.nl',

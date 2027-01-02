@@ -53,7 +53,8 @@ This integration works with the following waste collectors:
   - Maassluis
   - Meerlanden
   - Meppel
-  - Middelburg-Vlissingen
+  - Middelburg
+  - Middelburg-Vlissingen (for Vlissingen)
   - MijnAfvalwijzer
   - Mijnafvalzaken
   - Montferland
