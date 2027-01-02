@@ -91,6 +91,34 @@ async def test_a_bin_missing_from_the_data_is_unknown(hass):
     assert sensor.extra_state_attributes["weights_this_year"] == []
 
 
+async def test_partial_year_is_unknown_not_a_partial_total(hass):
+    sensor = _sensor(hass, [
+        (f"{YEAR}-01-05", "COMPLETED", 40.5),
+        (f"{YEAR}-01-19", "COMPLETED", None),
+    ])
+    assert sensor.state is None
+    assert f"gewicht_{YEAR}" not in sensor.extra_state_attributes
+    assert sensor.extra_state_attributes['last_weight'] is None
+
+
+async def test_historical_weight_does_not_make_unweighed_current_year_zero(hass):
+    sensor = _sensor(hass, [
+        (f"{YEAR - 1}-12-20", "COMPLETED", 10.0),
+        (f"{YEAR}-01-05", "COMPLETED", None),
+    ])
+    assert sensor.state is None
+    assert sensor.extra_state_attributes[f'gewicht_{YEAR - 1}'] == 10.0
+
+
+async def test_cached_previous_year_total_is_not_published_after_rollover(hass):
+    sensor = _sensor(hass, [(f"{YEAR}-01-05", "COMPLETED", 40.5)])
+    with patch('custom_components.afvalbeheer.sensor.dt_util.now', return_value=dt_util.as_local(
+        datetime(YEAR + 1, 1, 1, 12, tzinfo=dt_util.UTC)
+    )):
+        sensor.update()
+    assert sensor.state is None
+
+
 async def test_the_sensor_is_added_with_what_statistics_need(hass):
     diftar = {"fractions": [{"type": "RESTAFVAL", "years": [{"yearNumber": YEAR, "months": [{"weeks": [
         {"days": [{"date": f"{YEAR}-01-05", "status": "COMPLETED", "weight": 40.5}]},

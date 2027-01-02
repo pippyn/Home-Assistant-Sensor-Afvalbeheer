@@ -749,6 +749,9 @@ class OmrinWeightSensor(BaseSensor):
         self._attr_native_value = waste_info.get('current_year_weight')
         # The weight starts again at 0 each year
         year = waste_info.get('current_year')
+        if year != dt_util.now().year:
+            # Do not publish last year's cached annual total after midnight or a failed refresh.
+            self._attr_native_value = None
         self._attr_last_reset = dt_util.start_of_local_day(datetime(year, 1, 1)) if year else None
 
         last_emptied = waste_info.get('last_emptied')

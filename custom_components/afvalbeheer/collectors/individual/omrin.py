@@ -388,9 +388,14 @@ class OmrinCollector(WasteCollector):
 
             # Not every municipality weighs the bins, so only use years with a known weight
             per_year_weights = {}
+            incomplete_years = set()
             for date, weight in weighings:
                 if weight is not None:
                     per_year_weights[date.year] = per_year_weights.get(date.year, 0) + weight
+                else:
+                    incomplete_years.add(date.year)
+            for year in incomplete_years:
+                per_year_weights.pop(year, None)
 
             # Filter for current year
             current_year_dates = [d for d in emptied_dates if d.year == current_year]
@@ -406,7 +411,10 @@ class OmrinCollector(WasteCollector):
                 'per_year_counts': per_year_counts,
                 'current_year': current_year,
                 'current_year_weighings': [w for w in weighings if w[0].year == current_year],
-                'current_year_weight': per_year_weights.get(current_year, 0) if per_year_weights else None,
+                'current_year_weight': (
+                    per_year_weights.get(current_year, 0)
+                    if per_year_weights and current_year not in incomplete_years else None
+                ),
                 'last_weight': weighings[0][1] if weighings else None,
                 'per_year_weights': per_year_weights,
             }
