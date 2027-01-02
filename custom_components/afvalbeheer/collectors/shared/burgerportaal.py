@@ -123,12 +123,12 @@ class BurgerportaalCollector(WasteCollector):
             _LOGGER.error('Unable to fetch address!')
             return
 
-        for address in addresses:
-            if 'addition' in address and address['addition'] == self.suffix.upper():
-                self.address_id = address['addressId']
-
-        if not self.address_id:
-            self.address_id = addresses[-1]['addressId']
+        suffix = self.suffix.strip().upper()
+        matches = [address for address in addresses if (address.get('addition') or '').strip().upper() == suffix]
+        if len(matches) != 1:
+            _LOGGER.error('Unable to uniquely match address with the configured house-number suffix')
+            return
+        self.address_id = matches[0]['addressId']
         self._auth_changed = True
 
     async def __load_auth_data(self):
@@ -144,7 +144,9 @@ class BurgerportaalCollector(WasteCollector):
 
         self.refresh_token = data.get('refresh_token') or ''
         self.id_token = data.get('id_token') or ''
-        self.address_id = data.get('address_id') or ''
+        # Older cached IDs may have been selected using the unsafe fallback.
+        if data.get('address_suffix') == self.suffix.strip().upper():
+            self.address_id = data.get('address_id') or ''
 
     async def __save_auth_data(self):
         """Persist Burgerportaal auth and address data when it changes."""
@@ -155,6 +157,7 @@ class BurgerportaalCollector(WasteCollector):
             'refresh_token': self.refresh_token,
             'id_token': self.id_token,
             'address_id': self.address_id,
+            'address_suffix': self.suffix.strip().upper(),
         })
         self._auth_changed = False
 
