@@ -16,7 +16,11 @@ Afvalbeheer provides Home Assistant sensors and a calendar entity for multiple D
 
 This integration works with many waste collectors, including:
 
-ACV, Afval3xBeter, Afvalstoffendienstkalender, AfvalAlert, Alkmaar, Almere, AlphenAanDenRijn, AreaReiniging, Assen, Avalex, Avri, BAR, Berkelland, Best, Blink, Breda, Circulus, Cleanprofs, Cranendonck, Cure (use MijnAfvalwijzer), Cyclus, DAR, DeAfvalApp, DeFryskeMarren, DenHaag, Drimmelen, FrisseKliko, GAD, Hellendoorn, HVC, Irado, Leiden, Limburg.NET (requires `streetname` and `cityname`), Lingewaard, Maassluis, Meerlanden, Meppel, Middelburg-Vlissingen, MijnAfvalwijzer, Mijnafvalzaken, Montferland, Montfoort, Nijkerk, Ôffalkalinder, Omrin, Oostzaan, OudeIJsselstreek, PeelEnMaas, PreZero, Purmerend, RAD, RecycleApp (requires `streetname`), RD4, RWM, Reinis, ROVA, RMN, Saver, Schouwen-Duiveland, Sliedrecht, Spaarnelanden, SudwestFryslan, Tilburg, TwenteMilieu, Uithoorn, Utrecht, Venlo, Venray, Voorschoten, Waalre, Waardlanden, Westland, Woerden, ZRD, Groningen.
+ACV, Afval3xBeter, Afvalstoffendienstkalender, AfvalAlert, Alkmaar, Almere, AlphenAanDenRijn, AreaReiniging, Assen, Avalex, Avri, BAR, Berkelland, Best, Blink, Breda, Circulus, Cleanprofs, Cranendonck, Cure (use MijnAfvalwijzer), Cyclus, DAR, DeAfvalApp, DeFryskeMarren, DenHaag, Drimmelen, FrisseKliko, GAD, Hellendoorn, HVC, Irado, Leiden, Limburg.NET (requires `streetname` and `cityname`), Lingewaard, Maassluis, Meerlanden, Meppel, Middelburg, Middelburg-Vlissingen, MijnAfvalwijzer, Mijnafvalzaken, Montferland, Montfoort, Nijkerk, Ôffalkalinder, Omrin, Oostzaan, OudeIJsselstreek, PeelEnMaas, PreZero, Purmerend, RAD, RecycleApp (requires `streetname`), RD4, RWM, Reinis, ROVA, RMN, Saver, Schouwen-Duiveland, Sliedrecht, Spaarnelanden, SudwestFryslan, Tilburg, TwenteMilieu, Uithoorn, Utrecht, Venlo, Venray, Voorschoten, Waalre, Waardlanden, Westland, Woerden, ZRD, Groningen.
+
+For Middelburg addresses, switch from **Middelburg-Vlissingen** to **Middelburg** in the integration options. For Vlissingen, keep **Middelburg-Vlissingen**.
+
+With default settings, switching creates new `middelburg` sensor and calendar entities and leaves the old `middelburg_vlissingen` entities unavailable, so update your automations and dashboards before deleting the old entities.
 
 ---
 

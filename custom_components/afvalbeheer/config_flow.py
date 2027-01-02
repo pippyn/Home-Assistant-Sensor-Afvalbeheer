@@ -27,7 +27,7 @@ WASTE_COLLECTORS = [
     "Berkelland", "Best", "Blink", "Breda", "Circulus", "Cleanprofs", "Cranendonck",
     "Cyclus", "DAR", "DeAfvalApp", "DeFryskeMarren", "Demo", "DenHaag", "Drimmelen", "FrisseKliko", "GAD",
     "Groningen", "Hellendoorn", "HVC", "Irado", "Leiden", "Limburg.NET", "Lingewaard", "Maassluis", "Meerlanden",
-    "Middelburg-Vlissingen", "MijnAfvalwijzer", "Mijnafvalzaken", "Montferland",
+    "Middelburg", "Middelburg-Vlissingen", "MijnAfvalwijzer", "Mijnafvalzaken", "Montferland",
     "Montfoort", "Nijkerk", "Offalkalinder", "Omrin", "Oostzaan", "OudeIJsselstreek", "PeelEnMaas", "PreZero",
     "Purmerend", "RAD", "RecycleApp", "RD4", "RWM", "Reinis", "ROVA", "RMN", "Saver",
     "Schouwen-Duiveland", "Sliedrecht", "Spaarnelanden", "SudwestFryslan", "Tilburg",
